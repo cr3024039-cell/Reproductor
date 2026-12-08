@@ -10,8 +10,8 @@ h1{font-size:24px;margin:6px 0 12px}
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;margin-bottom:6px}
 .chip{flex:none;padding:8px 16px;border-radius:20px;border:0;background:var(--card);color:var(--fg);font-size:14px}
 .chip.on{background:var(--ac)}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.card{position:relative}.card b,.card small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:6px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.card{position:relative;min-width:0;overflow:hidden}.card b,.card small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:6px}
 .card small,.row small{color:var(--mut)}
 .cv{background:var(--card) center/cover no-repeat;border-radius:10px}
 .sq{width:100%;aspect-ratio:1}
