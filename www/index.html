@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mi Música</title>
+<style>
+:root{--bg:#fff;--fg:#111;--card:#f0f0f4;--ac:#6c4cf5}
+@media(prefers-color-scheme:dark){:root{--bg:#121214;--fg:#eee;--card:#1f1f24}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;padding:12px 12px 150px}
+h1{font-size:20px;margin:4px 0 10px}
+nav{display:flex;gap:8px;margin-bottom:12px}
+nav button,.btn{flex:1;padding:10px;border:0;border-radius:10px;background:var(--card);color:var(--fg);font-size:15px}
+nav button.on,.btn.main{background:var(--ac);color:#fff}
+.row{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:10px;padding:10px;margin-bottom:8px}
+.row .t{flex:1;min-width:0}.row b,.row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row small{opacity:.65}.row.play{outline:2px solid var(--ac)}
+.row button{border:0;background:none;color:var(--fg);font-size:18px;padding:6px}
+input,select{width:100%;padding:10px;margin-bottom:8px;border-radius:10px;border:1px solid #8884;background:var(--card);color:var(--fg);font-size:15px}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));box-shadow:0 -2px 10px #0003}
+#bar .c{display:flex;justify-content:center;gap:22px;font-size:26px}
+#bar .c button{border:0;background:none;color:var(--fg);font-size:28px}
+#bar input{margin:6px 0 0;padding:0}
+.hide{display:none}
+</style></head><body>
+<h1>🎵 Mi Música</h1>
+<nav><button id="n1" class="on">Biblioteca</button><button id="n2">Buscar</button></nav>
+
+<section id="lib">
+  <label class="btn main" style="display:block;text-align:center;margin-bottom:10px">＋ Importar música del teléfono
+    <input id="file" type="file" accept="audio/*" multiple class="hide"></label>
+  <div id="list"></div>
+</section>
+
+<section id="srch" class="hide">
+  <select id="src"><option value="j">Jamendo</option><option value="a">Internet Archive</option></select>
+  <input id="key" placeholder="Client ID de Jamendo (gratis en devportal.jamendo.com)">
+  <input id="q" placeholder="Buscar canción, artista o álbum">
+  <button class="btn main" id="go" style="width:100%;margin-bottom:10px">Buscar</button>
+  <div id="res"></div>
+</section>
+
+<div id="bar">
+  <div id="now" style="text-align:center;font-size:14px;opacity:.8">Nada reproduciéndose</div>
+  <input type="range" id="seek" min="0" max="100" value="0">
+  <div class="c"><button id="prev">⏮</button><button id="pp">▶</button><button id="next">⏭</button></div>
+</div>
+<audio id="au"></audio>
+
+<script>
+const $=s=>document.querySelector(s), au=$('#au');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let db,songs=[],cur=-1,objUrl;
+
+// ---- Almacenamiento (IndexedDB) ----
+const req=indexedDB.open('music',1);
+req.onupgradeneeded=()=>req.result.createObjectStore('songs',{keyPath:'id',autoIncrement:true});
+req.onsuccess=()=>{db=req.result;load()};
+function load(){db.transaction('songs').objectStore('songs').getAll().onsuccess=e=>{songs=e.target.result;render()}}
+function tx(fn){const t=db.transaction('songs','readwrite');fn(t.objectStore('songs'));return new Promise(r=>t.oncomplete=()=>{load();r()})}
+const save=s=>tx(o=>o.add(s)), del=id=>tx(o=>o.delete(id));
+
+// ---- Biblioteca ----
+function render(){
+  $('#list').innerHTML=songs.length?'':'<p style="opacity:.6;text-align:center">Aún no hay canciones. Impórtalas o búscalas en la pestaña Buscar.</p>';
+  songs.forEach((s,i)=>{
+    const d=document.createElement('div');d.className='row'+(i===cur?' play':'');
+    d.innerHTML=`<div class="t"><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></div><button>🗑</button>`;
+    d.querySelector('.t').onclick=()=>play(i);
+    d.querySelector('button').onclick=()=>{if(confirm('¿Borrar esta canción?')){if(i===cur){au.pause();cur=-1}del(s.id)}};
+    $('#list').append(d);
+  });
+}
+$('#file').onchange=async e=>{
+  for(const f of e.target.files) await save({title:f.name.replace(/\.[^.]+$/,''),artist:'Importada',blob:f});
+  e.target.value='';
+};
+
+// ---- Reproductor ----
+function play(i){
+  if(i<0||i>=songs.length)return;
+  cur=i;if(objUrl)URL.revokeObjectURL(objUrl);
+  objUrl=URL.createObjectURL(songs[i].blob);au.src=objUrl;au.play();
+  $('#now').textContent=songs[i].title+' — '+songs[i].artist;render();
+  if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:songs[i].title,artist:songs[i].artist});
+}
+$('#pp').onclick=()=>{if(cur<0&&songs.length)return play(0);au.paused?au.play():au.pause()};
+$('#next').onclick=()=>play((cur+1)%songs.length);
+$('#prev').onclick=()=>play((cur-1+songs.length)%songs.length);
+au.onplay=()=>$('#pp').textContent='⏸';au.onpause=()=>$('#pp').textContent='▶';
+au.onended=()=>$('#next').click();
+au.ontimeupdate=()=>{if(au.duration)$('#seek').value=au.currentTime/au.duration*100};
+$('#seek').oninput=e=>{if(au.duration)au.currentTime=e.target.value/100*au.duration};
+
+// ---- Pestañas ----
+$('#n1').onclick=()=>tab(1);$('#n2').onclick=()=>tab(2);
+function tab(n){$('#lib').classList.toggle('hide',n!==1);$('#srch').classList.toggle('hide',n!==2);
+  $('#n1').classList.toggle('on',n===1);$('#n2').classList.toggle('on',n===2)}
+
+// ---- Búsqueda y descarga ----
+$('#key').value=localStorage.getItem('jkey')||'';
+$('#src').onchange=()=>$('#key').classList.toggle('hide',$('#src').value!=='j');
+async function dl(title,artist,url,btn){
+  btn.textContent='⏳';
+  try{const r=await fetch(url);if(!r.ok)throw 0;await save({title,artist,blob:await r.blob()});btn.textContent='✓'}
+  catch(e){btn.textContent='⚠'}
+}
+function item(title,sub,url,box){
+  const d=document.createElement('div');d.className='row';
+  d.innerHTML=`<div class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></div><button>⬇</button>`;
+  d.querySelector('button').onclick=e=>dl(title,sub,url,e.target);box.append(d);
+}
+$('#go').onclick=async()=>{
+  const q=$('#q').value.trim(),res=$('#res');if(!q)return;res.textContent='Buscando...';
+  try{
+    if($('#src').value==='j'){
+      const k=$('#key').value.trim();if(!k){res.textContent='Pon tu Client ID de Jamendo.';return}
+      localStorage.setItem('jkey',k);
+      const j=await(await fetch(`https://api.jamendo.com/v3.0/tracks/?client_id=${encodeURIComponent(k)}&format=json&limit=25&search=${encodeURIComponent(q)}`)).json();
+      res.innerHTML='';
+      if(!j.results||!j.results.length){res.textContent='Sin resultados.';return}
+      j.results.forEach(t=>item(t.name,t.artist_name,t.audiodownload||t.audio,res));
+    }else{
+      const j=await(await fetch(`https://archive.org/advancedsearch.php?q=${encodeURIComponent('('+q+') AND mediatype:audio')}&fl[]=identifier&fl[]=title&rows=20&output=json`)).json();
+      res.innerHTML='';
+      if(!j.response.docs.length){res.textContent='Sin resultados.';return}
+      j.response.docs.forEach(d=>{
+        const r=document.createElement('div');r.className='row';
+        r.innerHTML=`<div class="t"><b>${esc(d.title||d.identifier)}</b><small>Toca para ver pistas</small></div><button>▸</button>`;
+        const sub=document.createElement('div');sub.style.marginLeft='10px';
+        r.onclick=async()=>{
+          if(sub.childElementCount){sub.innerHTML='';return}
+          sub.textContent='Cargando...';
+          const m=await(await fetch('https://archive.org/metadata/'+d.identifier)).json();
+          sub.innerHTML='';
+          (m.files||[]).filter(f=>/\.mp3$/i.test(f.name)).forEach(f=>
+            item(f.title||f.name,d.title||d.identifier,`https://archive.org/download/${d.identifier}/${encodeURIComponent(f.name)}`,sub));
+          if(!sub.childElementCount)sub.textContent='No hay MP3 en este elemento.';
+        };
+        res.append(r,sub);
+      });
+    }
+  }catch(e){res.textContent='Error de conexión.'}
+};
+</script></body></html>
