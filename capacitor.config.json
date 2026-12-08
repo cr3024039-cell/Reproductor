@@ -1,0 +1,6 @@
+{
+  "appId": "com.mimusica.app",
+  "appName": "Mi Música",
+  "webDir": "www",
+  "plugins": { "CapacitorHttp": { "enabled": true } }
+}
