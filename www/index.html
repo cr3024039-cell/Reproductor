@@ -57,6 +57,7 @@ nav button.on{color:var(--fg)}
 <section id="s3" class="hide">
   <label class="btn main">＋ Importar música del teléfono
     <input id="file" type="file" accept="audio/*" multiple class="hide"></label>
+  <div class="chips" style="margin-top:6px"><button class="chip on" id="m1">Canciones</button><button class="chip" id="m2">Listas</button></div>
   <div id="list"></div>
 </section>
 
@@ -136,11 +137,58 @@ function rows(box,list,action,icon){
     d.querySelector('button').onclick=e=>action(s,e.target);box.append(d);
   });
 }
-function lib(){
-  const b=$('#list');
-  if(!songs.length){b.className='mut';b.textContent='Aún no tienes canciones. Importa o descarga algunas.';return}
-  rows(b,songs,(s)=>{if(confirm('¿Borrar esta canción?'))tx(o=>o.delete(s.id))},'🗑');
+let pls=[];try{pls=JSON.parse(localStorage.getItem('pls')||'[]')}catch(e){}
+const savePls=()=>{localStorage.setItem('pls',JSON.stringify(pls));lib()};
+let mode=1,openPl=null;
+function songRows(box,list,acts){
+  list.forEach((s,i)=>{
+    const d=document.createElement('div');d.className='row';
+    d.innerHTML=`<div class="cv"></div><div class="t"><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></div>`;
+    cv(d.querySelector('.cv'),s.cover);d.querySelector('.t').onclick=()=>play(list,i);
+    acts.forEach(([ic,fn])=>{const b=document.createElement('button');b.textContent=ic;b.onclick=()=>fn(s);d.append(b)});
+    box.append(d);
+  });
 }
+function addTo(s){
+  const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#000a;z-index:9;display:flex;align-items:flex-end';
+  const c=document.createElement('div');c.style.cssText='background:#232328;width:100%;border-radius:18px 18px 0 0;padding:16px 16px 30px;max-height:70%;overflow:auto';
+  c.innerHTML='<b>Añadir a lista</b>';
+  const add=p=>{if(!p.ids.includes(s.id))p.ids.push(s.id);savePls();o.remove()};
+  pls.forEach(p=>{const b=document.createElement('button');b.className='btn';b.style.marginTop='10px';b.textContent=p.name;b.onclick=()=>add(p);c.append(b)});
+  const n=document.createElement('button');n.className='btn main';n.style.marginTop='10px';n.textContent='＋ Nueva lista';
+  n.onclick=()=>{const nm=prompt('Nombre de la lista');if(nm&&nm.trim()){const p={id:Date.now(),name:nm.trim(),ids:[]};pls.push(p);add(p)}};
+  c.append(n);o.append(c);o.onclick=e=>{if(e.target===o)o.remove()};document.body.append(o);
+}
+function lib(){
+  const b=$('#list');b.innerHTML='';b.className='';
+  if(mode===1){
+    if(!songs.length){b.className='mut';b.textContent='Aún no tienes canciones. Importa o descarga algunas.';return}
+    songRows(b,songs,[['＋',addTo],['🗑',s=>{if(confirm('¿Borrar esta canción?'))tx(o=>o.delete(s.id))}]]);
+  }else if(openPl){
+    const p=pls.find(x=>x.id===openPl);if(!p){openPl=null;return lib()}
+    const l=p.ids.map(id=>songs.find(s=>s.id===id)).filter(Boolean);
+    const h=document.createElement('div');h.className='row';
+    h.innerHTML=`<button id="bk">←</button><div class="t"><b>${esc(p.name)}</b><small>${l.length} canciones</small></div><button id="pa">▶</button><button id="pd">🗑</button>`;
+    b.append(h);
+    $('#bk').onclick=()=>{openPl=null;lib()};
+    $('#pa').onclick=()=>{if(l.length)play(l,0)};
+    $('#pd').onclick=()=>{if(confirm('¿Borrar la lista?')){pls=pls.filter(x=>x!==p);openPl=null;savePls()}};
+    if(!l.length){const m=document.createElement('div');m.className='mut';m.textContent='Lista vacía. Usa ＋ en Canciones para añadir.';b.append(m)}
+    songRows(b,l,[['✕',s=>{p.ids=p.ids.filter(i=>i!==s.id);savePls()}]]);
+  }else{
+    const n=document.createElement('button');n.className='btn main';n.textContent='＋ Nueva lista';
+    n.onclick=()=>{const nm=prompt('Nombre de la lista');if(nm&&nm.trim()){pls.push({id:Date.now(),name:nm.trim(),ids:[]});savePls()}};
+    b.append(n);
+    if(!pls.length){const m=document.createElement('div');m.className='mut';m.textContent='Aún no tienes listas.';b.append(m)}
+    pls.forEach(p=>{
+      const d=document.createElement('div');d.className='row';
+      d.innerHTML=`<div class="cv" style="display:grid;place-items:center;font-size:22px">🎵</div><div class="t"><b>${esc(p.name)}</b><small>${p.ids.length} canciones</small></div>`;
+      d.onclick=()=>{openPl=p.id;lib()};b.append(d);
+    });
+  }
+}
+$('#m1').onclick=()=>{mode=1;openPl=null;$('#m1').classList.add('on');$('#m2').classList.remove('on');lib()};
+$('#m2').onclick=()=>{mode=2;openPl=null;$('#m2').classList.add('on');$('#m1').classList.remove('on');lib()};
 $('#file').onchange=async e=>{
   for(const f of e.target.files)await save({title:f.name.replace(/\.[^.]+$/,''),artist:'Importada',blob:f});
   e.target.value='';
