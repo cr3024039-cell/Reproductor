@@ -19,6 +19,11 @@ jobs:
       - run: npx cap sync android
       - run: mkdir -p ~/.android && base64 -d keystore.b64 > ~/.android/debug.keystore
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Firma del APK
+        run: |
+          APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
+          $APKSIGNER verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | head -3
+          sha256sum keystore.b64
       - uses: actions/upload-artifact@v4
         with:
           name: mi-musica-apk
