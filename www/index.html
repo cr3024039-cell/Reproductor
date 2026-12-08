@@ -38,7 +38,7 @@ nav button.on{color:var(--fg)}
 
 <section id="s1">
   <div id="kf" class="hide">
-    <p class="mut" style="padding:0 0 10px;text-align:left">Para ver música aquí, pega tu Client ID gratis de Jamendo (devportal.jamendo.com).</p>
+    <p class="mut" style="padding:0 0 10px;text-align:left">Opcional: si tienes un Client ID de Jamendo, pégalo aquí.</p>
     <input id="key" placeholder="Client ID de Jamendo">
     <button class="btn main" id="ksave">Guardar</button>
   </div>
@@ -48,7 +48,7 @@ nav button.on{color:var(--fg)}
 </section>
 
 <section id="s2" class="hide">
-  <select id="src" class="btn"><option value="j">Jamendo</option><option value="a">Internet Archive</option></select>
+  <select id="src" class="btn"><option value="a">Internet Archive</option><option value="j">Jamendo (requiere Client ID)</option></select>
   <input id="q" placeholder="Canción, artista o álbum">
   <button class="btn main" id="go">Buscar</button>
   <div id="res"></div>
@@ -117,13 +117,13 @@ async function dl(s,btn){
 }
 
 // ---- Vistas ----
-function grid(box,list){
+function grid(box,list,onC,onD){
   box.className='grid';box.innerHTML='';
   list.forEach((s,i)=>{
     const d=document.createElement('div');d.className='card';
     d.innerHTML=`<div class="cv sq"></div><b>${esc(s.title)}</b><small>${esc(s.artist)}</small><button class="dlb">⬇</button>`;
-    cv(d.querySelector('.cv'),s.cover);d.onclick=()=>play(list,i);
-    d.querySelector('button').onclick=e=>{e.stopPropagation();dl(s,e.target)};
+    cv(d.querySelector('.cv'),s.cover);d.onclick=()=>onC?onC(s):play(list,i);
+    d.querySelector('button').onclick=e=>{e.stopPropagation();onD?onD(s,e.target):dl(s,e.target)};
     box.append(d);
   });
 }
@@ -155,17 +155,34 @@ async function jam(p){
 const GEN=[['Para ti',''],['Pop','pop'],['Rock','rock'],['Electrónica','electronic'],['Hip Hop','hiphop'],['Jazz','jazz'],['Chill','lounge'],['Clásica','classical'],['Metal','metal'],['Reggae','reggae']];
 GEN.forEach(([n,t],i)=>{const b=document.createElement('button');b.className='chip'+(i?'':' on');b.textContent=n;
   b.onclick=()=>{document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));b.classList.add('on');home(t)};$('#chips').append(b)});
+async function arch(tag){
+  const q='collection:netlabels'+(tag?' AND subject:('+tag+')':'');
+  const j=await(await fetch(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(q)}&fl[]=identifier&fl[]=title&fl[]=creator&sort[]=downloads+desc&rows=30&output=json`)).json();
+  return j.response.docs.map(d=>({title:d.title||d.identifier,artist:Array.isArray(d.creator)?d.creator[0]:(d.creator||'Internet Archive'),cover:'https://archive.org/services/img/'+d.identifier,id:d.identifier}));
+}
+async function album(a){
+  const m=await(await fetch('https://archive.org/metadata/'+a.id)).json();
+  return (m.files||[]).filter(f=>/\.mp3$/i.test(f.name)).slice(0,40).map(f=>({title:f.title||f.name.replace(/\.mp3$/i,''),artist:a.artist,cover:a.cover,url:`https://archive.org/download/${a.id}/${encodeURIComponent(f.name)}`}));
+}
+async function openAlb(a){try{const l=await album(a);l.length?play(l,0):alert('Sin pistas MP3')}catch(e){alert('Error de conexión')}}
+async function dlAlb(a,btn){
+  if(!confirm('¿Descargar todo el álbum?'))return;
+  btn.textContent='⏳';
+  try{for(const s of await album(a)){const r=await fetch(s.url);if(r.ok)await save({title:s.title,artist:s.artist,cover:s.cover,blob:await r.blob()})}btn.textContent='✓'}
+  catch(e){btn.textContent='⚠'}
+}
 async function home(tag){
   const has=!!getKey();
-  $('#kf').classList.toggle('hide',has);$('#chips').classList.toggle('hide',!has);$('#kreset').classList.toggle('hide',!has);
-  if(!has){$('#hg').innerHTML='';return}
+  $('#kf').classList.add('hide');$('#chips').classList.remove('hide');$('#kreset').classList.remove('hide');
+  $('#kreset').innerHTML='<u>'+(has?'Quitar Client ID de Jamendo':'Tengo un Client ID de Jamendo')+'</u>';
   $('#hg').className='mut';$('#hg').textContent='Cargando...';
-  try{const l=await jam('order=popularity_week'+(tag?'&tags='+tag:''));
-    if(!l.length)throw 0;grid($('#hg'),l)}
-  catch(e){$('#hg').textContent='No se pudo cargar. Revisa tu internet o tu Client ID.'}
+  try{
+    if(has){const l=await jam('order=popularity_week'+(tag?'&tags='+tag:''));if(!l.length)throw 0;grid($('#hg'),l)}
+    else{const l=await arch(tag);if(!l.length)throw 0;grid($('#hg'),l,openAlb,dlAlb)}
+  }catch(e){$('#hg').textContent='No se pudo cargar. Revisa tu internet.'}
 }
 $('#ksave').onclick=()=>{const k=$('#key').value.trim();if(k){localStorage.setItem('jkey',k);home('')}};
-$('#kreset').onclick=()=>{localStorage.removeItem('jkey');home('')};
+$('#kreset').onclick=()=>{if(getKey()){localStorage.removeItem('jkey');home('')}else $('#kf').classList.remove('hide')};
 
 // ---- Buscar ----
 $('#go').onclick=async()=>{
