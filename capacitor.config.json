@@ -1,6 +1,6 @@
 {
   "appId": "com.mimusica.app",
-  "appName": "Mi Música",
+  "appName": "Nocturna",
   "webDir": "www",
   "plugins": { "CapacitorHttp": { "enabled": true } }
 }
