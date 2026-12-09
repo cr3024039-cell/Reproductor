@@ -77,6 +77,7 @@ nav button.on{color:var(--fg)}
   </nav>
 </div>
 <audio id="au"></audio>
+<script src="jsmediatags.min.js"></script>
 
 <script>
 const $=s=>document.querySelector(s),au=$('#au');
@@ -101,15 +102,30 @@ function play(list,i){
   au.play().catch(()=>{});
   $('#mt').textContent=s.title;$('#ma').textContent=s.artist;
   $('#mc').style.backgroundImage='';cv($('#mc'),s.cover);
-  if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,artwork:s.cover?[{src:s.cover}]:[]});
+  msMeta(s);askNotif();
 }
 const step=d=>{if(queue.length)play(queue,(qi+d+queue.length)%queue.length)};
 $('#next').onclick=()=>step(1);$('#prev').onclick=()=>step(-1);
 $('#pp').onclick=()=>{if(qi<0)return;au.paused?au.play():au.pause()};
-au.onplay=()=>$('#pp').textContent='⏸';au.onpause=()=>$('#pp').textContent='▶';
+au.onplay=()=>{$('#pp').textContent='⏸';msState('playing')};au.onpause=()=>{$('#pp').textContent='▶';msState('paused')};
 au.onended=()=>step(1);
 au.ontimeupdate=()=>{if(au.duration)$('#seek').value=au.currentTime/au.duration*100};
 $('#seek').oninput=e=>{if(au.duration)au.currentTime=e.target.value/100*au.duration};
+
+// ---- Segundo plano y notificación ----
+const P=(window.Capacitor&&Capacitor.Plugins)||{},MS=P.MediaSession;
+function msMeta(s){
+  const art=s.cover&&/^https?:/.test(s.cover)?[{src:s.cover,sizes:'300x300',type:'image/jpeg'}]:[];
+  try{
+    if(MS)MS.setMetadata({title:s.title,artist:s.artist,album:'Mi Música',artwork:art});
+    else if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,artwork:art});
+  }catch(e){}
+}
+function msState(p){try{if(MS)MS.setPlaybackState({playbackState:p})}catch(e){}}
+let asked=false;
+function askNotif(){if(asked)return;asked=true;try{P.LocalNotifications&&P.LocalNotifications.requestPermissions()}catch(e){}}
+if(MS)[['play',()=>au.play()],['pause',()=>au.pause()],['previoustrack',()=>step(-1)],['nexttrack',()=>step(1)]]
+  .forEach(([a,f])=>{try{MS.setActionHandler({action:a},f)}catch(e){}});
 
 // ---- Descargas ----
 async function dl(s,btn){
@@ -214,8 +230,26 @@ function artView(b){
 }
 $('#lq').oninput=e=>{fq=e.target.value.trim().toLowerCase();lib()};
 [1,2,3].forEach(n=>$('#m'+n).onclick=()=>{mode=n;openPl=null;openArt=null;[1,2,3].forEach(k=>$('#m'+k).classList.toggle('on',k===n));lib()});
+function readTags(f){
+  return new Promise(res=>{
+    if(!window.jsmediatags)return res({});
+    jsmediatags.read(f,{
+      onSuccess:t=>{
+        const g=t.tags||{},o={title:g.title,artist:g.artist};
+        if(!g.picture)return res(o);
+        const fr=new FileReader();
+        fr.onload=()=>{o.cover=fr.result;res(o)};fr.onerror=()=>res(o);
+        fr.readAsDataURL(new Blob([new Uint8Array(g.picture.data)],{type:g.picture.format||'image/jpeg'}));
+      },
+      onError:()=>res({})
+    });
+  });
+}
 $('#file').onchange=async e=>{
-  for(const f of e.target.files)await save({title:f.name.replace(/\.[^.]+$/,''),artist:'Importada',blob:f});
+  for(const f of e.target.files){
+    const t=await readTags(f);
+    await save({title:t.title||f.name.replace(/\.[^.]+$/,''),artist:t.artist||'Importada',cover:t.cover,blob:f});
+  }
   e.target.value='';
 };
 
