@@ -21,6 +21,9 @@ jobs:
         run: |
           sed -i 's/targetSdkVersion = [0-9]*/targetSdkVersion = 33/' android/variables.gradle
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
+      - name: Icono y pantalla de inicio
+        continue-on-error: true
+        run: npx capacitor-assets generate --android --iconBackgroundColor '#0D0D12' --iconBackgroundColorDark '#0D0D12' --splashBackgroundColor '#0D0D12' --splashBackgroundColorDark '#0D0D12'
       - run: npx cap sync android
       - name: Preparar llave fija
         run: |
