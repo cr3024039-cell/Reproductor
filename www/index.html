@@ -194,22 +194,44 @@ function rows(box,list,action,icon){
 }
 let pls=[];try{pls=JSON.parse(localStorage.getItem('pls')||'[]')}catch(e){}
 const savePls=()=>{localStorage.setItem('pls',JSON.stringify(pls));lib()};
-let mode=1,openPl=null,fq='';
+let mode=1,openPl=null,fq='',sel=null;
 const flt=l=>fq?l.filter(x=>(x.title+' '+x.artist).toLowerCase().includes(fq)):l;
-function songRows(box,list,acts){
+function songRows(box,list,acts,rm){
+  if(!list.length)return;
+  rm=rm||{label:'Borrar',fn:ids=>tx(o=>ids.forEach(id=>o.delete(id)))};
+  const pill=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.style.cssText='background:var(--card);border-radius:20px;padding:8px 12px;font-size:14px;white-space:nowrap';b.onclick=f;return b};
+  const bar=document.createElement('div');bar.className='row';
+  bar.style.cssText='position:sticky;top:0;z-index:3;background:var(--bg);gap:6px;flex-wrap:wrap';
+  const tt=document.createElement('div');tt.className='t';bar.append(tt);
+  if(sel===null)bar.append(pill('☑ Seleccionar',()=>{sel=new Set();lib()}));
+  else{
+    tt.innerHTML='<b>'+sel.size+' seleccionadas</b>';
+    bar.append(pill('Todo',()=>{sel=new Set(list.map(x=>x.id));lib()}),pill('＋ Lista',()=>{if(sel.size)addTo([...sel])}));
+    if(rm.cur)bar.append(pill('↪ Mover',()=>{if(!sel.size)return;const ids=[...sel];addTo(ids,t2=>{if(t2!==rm.cur)rm.cur.ids=rm.cur.ids.filter(x=>!ids.includes(x))})}));
+    bar.append(pill(rm.label,()=>{
+      if(!sel.size)return;
+      if(confirm(rm.label+' '+sel.size+(sel.size===1?' canción?':' canciones?')+(rm.cur?'\n(No se borran del teléfono)':'\n(Se borran del teléfono)'))){const ids=[...sel];sel=null;rm.fn(ids)}
+    }),pill('✕',()=>{sel=null;lib()}));
+  }
+  box.append(bar);
   list.forEach((s,i)=>{
     const d=document.createElement('div');d.className='row';
     d.innerHTML=`<div class="cv"></div><div class="t"><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></div>`;
-    cv(d.querySelector('.cv'),s.cover);d.querySelector('.t').onclick=()=>play(list,i);
+    cv(d.querySelector('.cv'),s.cover);
+    if(sel!==null){
+      const on=sel.has(s.id),b=document.createElement('button');b.textContent=on?'✅':'⬜';d.append(b);
+      d.onclick=()=>{on?sel.delete(s.id):sel.add(s.id);lib()};box.append(d);return;
+    }
+    d.querySelector('.t').onclick=()=>play(list,i);
     acts.forEach(([ic,fn])=>{const b=document.createElement('button');b.textContent=ic;b.onclick=()=>fn(s);d.append(b)});
     box.append(d);
   });
 }
-function addTo(s){
+function addTo(s,after){const ids=Array.isArray(s)?s:[s.id];
   const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#000a;z-index:9;display:flex;align-items:flex-end';
   const c=document.createElement('div');c.style.cssText='background:#232328;width:100%;border-radius:18px 18px 0 0;padding:16px 16px 30px;max-height:70%;overflow:auto';
   c.innerHTML='<b>Añadir a lista</b>';
-  const add=p=>{if(!p.ids.includes(s.id))p.ids.push(s.id);savePls();o.remove()};
+  const add=p=>{ids.forEach(i=>{if(!p.ids.includes(i))p.ids.push(i)});if(after)after(p);if(Array.isArray(s))sel=null;savePls();o.remove()};
   pls.forEach(p=>{const b=document.createElement('button');b.className='btn';b.style.marginTop='10px';b.textContent=p.name;b.onclick=()=>add(p);c.append(b)});
   const n=document.createElement('button');n.className='btn main';n.style.marginTop='10px';n.textContent='＋ Nueva lista';
   n.onclick=()=>{const nm=prompt('Nombre de la lista');if(nm&&nm.trim()){const p={id:Date.now(),name:nm.trim(),ids:[]};pls.push(p);add(p)}};
@@ -234,11 +256,11 @@ function lib(){
     const h=document.createElement('div');h.className='row';
     h.innerHTML=`<button id="bk">←</button><div class="t"><b>${esc(p.name)}</b><small>${l.length} canciones</small></div><button id="pa">▶</button><button id="pd">🗑</button>`;
     b.append(h);
-    $('#bk').onclick=()=>{openPl=null;lib()};
+    $('#bk').onclick=()=>{openPl=null;sel=null;lib()};
     $('#pa').onclick=()=>{if(l.length)play(l,0)};
     $('#pd').onclick=()=>{if(confirm('¿Borrar la lista?')){pls=pls.filter(x=>x!==p);openPl=null;savePls()}};
     if(!l.length){const m=document.createElement('div');m.className='mut';m.textContent='Lista vacía. Usa ＋ en Canciones para añadir.';b.append(m)}
-    songRows(b,l,[['✕',s=>{p.ids=p.ids.filter(i=>i!==s.id);savePls()}]]);
+    songRows(b,l,[['✕',s=>{if(confirm('¿Quitar "'+s.title+'" de esta lista?\n(No se borra del teléfono)')){p.ids=p.ids.filter(i=>i!==s.id);savePls()}}]],{label:'Quitar',cur:p,fn:ids=>{p.ids=p.ids.filter(x=>!ids.includes(x));savePls()}});
   }else{
     const n=document.createElement('button');n.className='btn main';n.textContent='＋ Nueva lista';
     n.onclick=()=>{const nm=prompt('Nombre de la lista');if(nm&&nm.trim()){pls.push({id:Date.now(),name:nm.trim(),ids:[]});savePls()}};
@@ -258,7 +280,7 @@ function artView(b){
     const l=g[openArt],h=document.createElement('div');h.className='row';
     h.innerHTML=`<button id="ab">←</button><div class="t"><b>${esc(openArt)}</b><small>${l.length} canciones</small></div><button id="ap">▶</button><button id="asv">💾</button>`;
     b.append(h);
-    $('#ab').onclick=()=>{openArt=null;lib()};
+    $('#ab').onclick=()=>{openArt=null;sel=null;lib()};
     $('#ap').onclick=()=>play(l,0);
     $('#asv').onclick=()=>{pls.push({id:Date.now(),name:openArt,ids:l.map(x=>x.id)});savePls();alert('Lista creada en Listas')};
     songRows(b,l,[['＋',addTo]]);return;
@@ -272,7 +294,7 @@ function artView(b){
   });
 }
 $('#lq').oninput=e=>{fq=e.target.value.trim().toLowerCase();lib()};
-[1,2,3,4,5].forEach(n=>$('#m'+n).onclick=()=>{mode=n;openPl=null;openArt=null;[1,2,3,4,5].forEach(k=>$('#m'+k).classList.toggle('on',k===n));lib()});
+[1,2,3,4,5].forEach(n=>$('#m'+n).onclick=()=>{mode=n;openPl=null;openArt=null;sel=null;[1,2,3,4,5].forEach(k=>$('#m'+k).classList.toggle('on',k===n));lib()});
 function readTags(f){
   return new Promise(res=>{
     if(!window.jsmediatags)return res({});
