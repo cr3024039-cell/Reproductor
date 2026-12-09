@@ -69,6 +69,7 @@ nav button.on{color:var(--ac)}
     <input id="file" type="file" accept="audio/*" multiple class="hide"></label>
   <input id="lq" placeholder="🔍 Buscar en mi biblioteca">
   <div class="chips" style="margin-top:6px"><button class="chip on" id="m1">Canciones</button><button class="chip" id="m2">Listas</button><button class="chip" id="m3">Artistas</button><button class="chip" id="m4">Favoritos</button><button class="chip" id="m5">Recientes</button></div>
+  <div style="display:flex;gap:8px;margin-bottom:6px"><button class="chip" id="bkx">⬆ Exportar respaldo</button><button class="chip" id="bki">⬇ Restaurar</button></div>
   <div id="stor" class="mut" style="padding:4px 0 8px;font-size:12px"></div>
   <div id="list"></div>
 </section>
@@ -448,6 +449,44 @@ function setSleep(m){
   if(m)slt=setTimeout(()=>{au.pause();setSleep(0)},m*60000);
 }
 $('#slp').onclick=()=>sheet('Temporizador para dormir',[['15 minutos',()=>setSleep(15)],['30 minutos',()=>setSleep(30)],['60 minutos',()=>setSleep(60)],['Desactivar',()=>setSleep(0)]]);
+
+// ---- Respaldo ----
+function modal(t,nodes){
+  const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:#000b;z-index:9;display:flex;align-items:flex-end';
+  const c=document.createElement('div');c.style.cssText='background:#232328;width:100%;border-radius:18px 18px 0 0;padding:16px 16px 30px;max-height:85%;overflow:auto';
+  c.innerHTML='<b>'+t+'</b>';nodes.forEach(n=>c.append(n));
+  c.append(mkBtn('Cerrar',()=>o.remove()));o.append(c);document.body.append(o);return o;
+}
+function mkBtn(t,f,main){const b=document.createElement('button');b.className='btn'+(main?' main':'');b.style.marginTop='10px';b.textContent=t;b.onclick=()=>f(b);return b}
+function para(t){const p=document.createElement('p');p.style.cssText='color:var(--mut);font-size:13px;margin:8px 0';p.textContent=t;return p}
+function area(ro,v){const a=document.createElement('textarea');a.readOnly=ro;a.value=v||'';a.placeholder='Pega aquí tu respaldo';a.style.cssText='width:100%;height:130px;margin-top:8px;background:var(--card);color:var(--fg);border:0;border-radius:12px;padding:10px;font-size:12px';return a}
+const keyOf=s=>((s.artist||'')+'|||'+(s.title||'')).toLowerCase();
+$('#bkx').onclick=()=>{
+  const k=id=>{const s=songs.find(x=>x.id===id);return s?keyOf(s):null};
+  const txt=JSON.stringify({v:1,app:'Nocturna',playlists:pls.map(p=>({name:p.name,songs:p.ids.map(k).filter(Boolean)})),favs:[...favs].map(k).filter(Boolean),rec:rec.map(k).filter(Boolean),songs:songs.map(s=>({title:s.title,artist:s.artist}))});
+  const ta=area(true,txt);
+  modal('Respaldo de tu biblioteca',[para('Guarda tus listas, favoritos y recientes. Copia el texto y pégalo en una nota o envíatelo. La música no va incluida: si reinstalas, vuelve a descargarla o importarla y luego restaura.'),ta,
+    mkBtn('Copiar',async b=>{try{await navigator.clipboard.writeText(txt);b.textContent='¡Copiado!'}catch(e){ta.select();document.execCommand('copy');b.textContent='¡Copiado!'}},true),
+    mkBtn('Compartir',async()=>{try{await navigator.share({title:'Respaldo Nocturna',text:txt})}catch(e){}})]);
+};
+$('#bki').onclick=()=>{
+  const ta=area(false),fi=document.createElement('input');fi.type='file';fi.accept='.json,.txt,text/plain,application/json';fi.style.marginTop='8px';
+  fi.onchange=async()=>{if(fi.files[0])ta.value=await fi.files[0].text()};
+  const o=modal('Restaurar respaldo',[para('Primero vuelve a descargar o importar tu música. Después pega aquí el respaldo (o elige el archivo) y toca Restaurar.'),ta,fi,
+    mkBtn('Restaurar',()=>{
+      let d;try{d=JSON.parse(ta.value)}catch(e){alert('El respaldo no es válido');return}
+      const m=new Map(songs.map(s=>[keyOf(s),s.id]));let ok=0,miss=0;
+      (d.playlists||[]).forEach((pl,n)=>{
+        let p=pls.find(x=>x.name===pl.name);if(!p){p={id:Date.now()+n,name:pl.name,ids:[]};pls.push(p)}
+        (pl.songs||[]).forEach(key=>{const id=m.get(key);if(id==null){miss++;return}ok++;if(!p.ids.includes(id))p.ids.push(id)});
+      });
+      (d.favs||[]).forEach(key=>{const id=m.get(key);if(id!=null)favs.add(id)});
+      rec=(d.rec||[]).map(key=>m.get(key)).filter(x=>x!=null).concat(rec).filter((x,i,a)=>a.indexOf(x)===i).slice(0,30);
+      localStorage.setItem('favs',JSON.stringify([...favs]));localStorage.setItem('rec',JSON.stringify(rec));
+      savePls();o.remove();
+      alert('Listo. Canciones colocadas: '+ok+(miss?'\nNo encontradas: '+miss+' (descárgalas o impórtalas y restaura otra vez)':''));
+    },true)]);
+};
 
 // ---- Pestañas ----
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
