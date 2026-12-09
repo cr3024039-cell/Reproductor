@@ -72,10 +72,16 @@ nav button.on{border-top:2px solid var(--ac);margin-top:-1px}
 </section>
 
 <section id="s2" class="hide">
-  <select id="src" class="btn"><option value="a">Internet Archive</option><option value="j">Jamendo (requiere Client ID)</option></select>
-  <input id="q" placeholder="Canción, artista o álbum">
-  <button class="btn main" id="go">Buscar</button>
-  <div id="res"></div>
+  <select id="src" class="btn" style="margin-bottom:10px"><option value="a">Internet Archive</option><option value="j">Jamendo (requiere Client ID)</option></select>
+  <div style="display:flex;gap:8px;margin-bottom:12px">
+    <input id="q" placeholder="Buscar canciones, artistas..." style="margin:0;border-radius:26px;padding:13px 18px">
+    <button class="btn main" id="go" style="width:52px;height:48px;margin:0;border-radius:50%;padding:0;flex:none">🔍</button>
+  </div>
+  <div class="chips" id="fchips"><button class="chip on" data-f="">Todo</button><button class="chip" data-f="a">Artistas</button><button class="chip" data-f="t">Álbumes</button></div>
+  <b style="font-size:18px">Categorías</b>
+  <div class="hs" id="cats"></div>
+  <b style="font-size:18px;display:block;margin:10px 0 4px">Resultados</b>
+  <div id="res"><div class="mut" style="text-align:left;font-size:13px">Escribe algo o toca una categoría.</div></div>
 </section>
 
 <section id="s3" class="hide">
@@ -404,11 +410,11 @@ $('#go').onclick=async()=>{
   try{
     if($('#src').value==='j'){
       if(!getKey()){res.textContent='Primero pon tu Client ID en Inicio.';return}
-      const l=await jam('search='+encodeURIComponent(q));
+      const l=await jam((fld==='a'?'artist_name=':fld==='t'?'album_name=':'search=')+encodeURIComponent(q));
       if(!l.length){res.textContent='Sin resultados.';return}
       rows(res,l,dl,'⬇');
     }else{
-      const j=await(await fetch(`https://archive.org/advancedsearch.php?q=${encodeURIComponent('('+q+') AND mediatype:audio')}&fl[]=identifier&fl[]=title&rows=20&output=json`)).json();
+      const j=await(await fetch(`https://archive.org/advancedsearch.php?q=${encodeURIComponent((fld==='a'?'creator:':fld==='t'?'title:':'')+'('+q+') AND mediatype:audio')}&fl[]=identifier&fl[]=title&rows=20&output=json`)).json();
       if(!j.response.docs.length){res.textContent='Sin resultados.';return}
       res.className='';res.innerHTML='';
       j.response.docs.forEach(d=>{
@@ -609,6 +615,15 @@ function goLib(m){document.querySelector('nav button[data-t="3"]').click();$('#m
 $('#hsearch').onclick=()=>{goLib(1);setTimeout(()=>$('#lq').focus(),60)};
 $('#hall').onclick=()=>goLib(5);
 $('#npq').onclick=()=>$('#que').click();
+
+// ---- Buscar: filtros y categorías ----
+let fld='';
+document.querySelectorAll('#fchips .chip').forEach(c=>c.onclick=()=>{fld=c.dataset.f;document.querySelectorAll('#fchips .chip').forEach(x=>x.classList.toggle('on',x===c));if($('#q').value.trim())$('#go').click()});
+$('#q').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
+[['Rock','🎸','#5b1a08','#e0661a'],['Pop','🎤','#6b0f3a','#ff5d8f'],['Electrónica','🎧','#0b2a5b','#4d9bff'],['Relax','🌅','#4a2a08','#ffb340'],['Jazz','🎷','#3a1a5b','#a97bff'],['Clásica','🎻','#4a1d12','#d98a5f'],['Hip hop','🎙','#222','#8a8a8a']]
+  .forEach(([n,e,a,b])=>{const d=document.createElement('div');d.className='rc';d.style.width='104px';
+    d.innerHTML=`<div class="cv" style="width:104px;height:104px;display:grid;place-items:center;font-size:38px;background:linear-gradient(135deg,${a},${b})">${e}</div><b>${n}</b>`;
+    d.onclick=()=>{$('#q').value=n;$('#go').click()};$('#cats').append(d)});
 
 // ---- Pestañas ----
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
