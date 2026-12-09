@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Mi Música</title> 
+<title>Mi Música</title>
 <style>
 :root{--bg:#121212;--card:#1e1e22;--fg:#f2f2f2;--mut:#9a9aa5;--ac:#7c5cff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -231,7 +231,7 @@ GEN.forEach(([n,t],i)=>{const b=document.createElement('button');b.className='ch
 async function arch(tag,p){
   const q='(collection:netlabels OR collection:audio_music)'+(tag?' AND subject:('+tag+')':'');
   const j=await(await fetch(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(q)}&fl[]=identifier&fl[]=title&fl[]=creator&sort[]=downloads+desc&rows=30&page=${p||1}&output=json`)).json();
-  return j.response.docs.map(d=>({title:d.title||d.identifier,artist:Array.isArray(d.creator)?d.creator[0]:(d.creator||'Internet Archive'),cover:'https://archive.org/services/img/'+d.identifier,id:d.identifier}));
+  return j.response.docs.map(d=>({title:d.title||d.identifier,artist:Array.isArray(d.creator)?d.creator[0]:(d.creator||'Varios artistas'),cover:'https://archive.org/services/img/'+d.identifier,id:d.identifier}));
 }
 async function album(a){
   const m=await(await fetch('https://archive.org/metadata/'+a.id)).json();
@@ -246,7 +246,17 @@ async function dlAlb(a,btn){
 }
 let hl=[],hp=1,htag='';
 const pg=p=>getKey()?jam('order=popularity_week&offset='+((p-1)*30)+(htag?'&tags='+htag:'')):arch(htag,p);
-function show(){const k=!!getKey();grid($('#hg'),hl,k?null:openAlb,k?null:dlAlb)}
+function show(){
+  const k=!!getKey(),box=$('#hg'),g=new Map();
+  box.className='';box.innerHTML='';
+  hl.forEach(x=>{const n=x.artist||'Varios artistas';if(!g.has(n))g.set(n,[]);g.get(n).push(x)});
+  g.forEach((l,n)=>{
+    const h=document.createElement('h3');h.style.cssText='margin:20px 0 10px;font-size:17px';
+    h.textContent=n+'  ·  '+l.length+(k?' canciones':l.length===1?' álbum':' álbumes');
+    const gb=document.createElement('div');box.append(h,gb);
+    grid(gb,l,k?null:openAlb,k?null:dlAlb);
+  });
+}
 async function home(tag){
   const has=!!getKey();htag=tag;hp=1;hl=[];
   $('#kf').classList.add('hide');$('#chips').classList.remove('hide');$('#kreset').classList.remove('hide');$('#more').classList.add('hide');
