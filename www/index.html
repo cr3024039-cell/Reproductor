@@ -57,6 +57,7 @@ nav button.on{border-top:2px solid var(--ac);margin-top:-1px}
   <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:18px">Reproducido recientemente</b><span id="hall" style="color:var(--ac);font-size:13px">Ver todo ›</span></div>
   <div id="hrec" class="hs"></div>
   <div class="tiles" id="tiles"></div>
+  <div id="rsm" style="background:var(--gr);color:var(--on);border-radius:20px;padding:18px;margin:0 0 22px"></div>
   <b style="font-size:18px;display:block;margin:0 0 10px">Descubre música</b>
   <div id="kf" class="hide">
     <p class="mut" style="padding:0 0 10px;text-align:left">Opcional: si tienes un Client ID de Jamendo, pégalo aquí.</p>
@@ -88,7 +89,7 @@ nav button.on{border-top:2px solid var(--ac);margin-top:-1px}
   <label class="btn main">＋ Importar música del teléfono
     <input id="file" type="file" accept="audio/*" multiple class="hide"></label>
   <input id="lq" placeholder="🔍 Buscar en mi biblioteca">
-  <div class="chips" style="margin-top:6px"><button class="chip on" id="m1">Canciones</button><button class="chip" id="m2">Listas</button><button class="chip" id="m3">Artistas</button><button class="chip" id="m4">Favoritos</button><button class="chip" id="m5">Recientes</button><button class="chip" id="m6">Álbumes</button></div>
+  <div class="chips" style="margin-top:6px"><button class="chip on" id="m1">Canciones</button><button class="chip" id="m2">Listas</button><button class="chip" id="m3">Artistas</button><button class="chip" id="m4">Favoritos</button><button class="chip" id="m5">Recientes</button><button class="chip" id="m6">Álbumes</button><button class="chip" id="m7">Géneros</button></div>
   <div style="display:flex;gap:8px;margin-bottom:6px"><button class="chip" id="bkx">⬆ Exportar respaldo</button><button class="chip" id="bki">⬇ Restaurar</button></div>
   <div id="stor" class="mut" style="padding:4px 0 8px;font-size:12px"></div>
   <div id="list"></div>
@@ -129,7 +130,7 @@ const getKey=()=>localStorage.getItem('jkey');
 const req=indexedDB.open('music',1);
 req.onupgradeneeded=()=>req.result.createObjectStore('songs',{keyPath:'id',autoIncrement:true});
 req.onsuccess=()=>{db=req.result;load()};
-function load(){db.transaction('songs').objectStore('songs').getAll().onsuccess=e=>{songs=e.target.result;lib();homeRecent()}}
+function load(){db.transaction('songs').objectStore('songs').getAll().onsuccess=e=>{songs=e.target.result;lib();homeRecent();homeSummary()}}
 function tx(fn){const t=db.transaction('songs','readwrite');fn(t.objectStore('songs'));return new Promise(r=>t.oncomplete=()=>{load();r()})}
 function save(s){const t=db.transaction('songs','readwrite'),r=t.objectStore('songs').add(s);return new Promise(res=>t.oncomplete=()=>{load();res(r.result)})}
 
@@ -142,7 +143,7 @@ function play(list,i){
   au.play().catch(()=>{});
   $('#mt').textContent=s.title;$('#ma').textContent=s.artist;
   $('#mc').style.backgroundImage='';cv($('#mc'),s.cover);
-  msMeta(s);askNotif();npSync(s);addRecent(s);
+  msMeta(s);askNotif();npSync(s);addRecent(s);lt=0;counted=false;
 }
 let shuf=false,rep=0;
 const step=d=>{
@@ -159,6 +160,7 @@ au.onended=()=>{if(rep===2){au.currentTime=0;au.play();return}if(rep===0&&!shuf&
 const fmt=t=>isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';
 au.ontimeupdate=()=>{
   if(sleepAt&&Date.now()>=sleepAt){au.pause();setSleep(0)}
+  statTick();
   if(!au.duration)return;const v=au.currentTime/au.duration*100;
   $('#seek').value=v;
   if(!$('#np').classList.contains('hide')){$('#nseek').value=v;$('#t1').textContent=fmt(au.currentTime);$('#t2').textContent=fmt(au.duration)}
@@ -264,6 +266,7 @@ function lib(){
   const b=$('#list');b.innerHTML='';b.className='';
   $('#stor').textContent=songs.length+' canciones · '+Math.round(songs.reduce((a,x)=>a+(x.blob?x.blob.size:0),0)/1048576)+' MB';
   if(mode===3)return artView(b);
+  if(mode===7)return genView(b);
   if(mode===6)return albView(b);
   if(mode>=4){
     const l=flt(mode===4?songs.filter(x=>favs.has(x.id)):rec.map(id=>songs.find(x=>x.id===id)).filter(Boolean));
@@ -320,13 +323,13 @@ function artView(b){
   });
 }
 $('#lq').oninput=e=>{fq=e.target.value.trim().toLowerCase();lib()};
-[1,2,3,4,5,6].forEach(n=>$('#m'+n).onclick=()=>{mode=n;openPl=null;openArt=null;openAlbm=null;sel=null;[1,2,3,4,5,6].forEach(k=>$('#m'+k).classList.toggle('on',k===n));lib()});
+[1,2,3,4,5,6,7].forEach(n=>$('#m'+n).onclick=()=>{mode=n;openPl=null;openArt=null;openAlbm=null;openGen=null;sel=null;[1,2,3,4,5,6,7].forEach(k=>$('#m'+k).classList.toggle('on',k===n));lib()});
 function readTags(f){
   return new Promise(res=>{
     if(!window.jsmediatags)return res({});
     jsmediatags.read(f,{
       onSuccess:t=>{
-        const g=t.tags||{},o={title:g.title,artist:g.artist,album:g.album};
+        const g=t.tags||{},o={title:g.title,artist:g.artist,album:g.album,genre:(g.genre&&!/^\(?\d+\)?$/.test(String(g.genre).trim()))?String(g.genre).trim():undefined};
         if(!g.picture)return res(o);
         const fr=new FileReader();
         fr.onload=()=>{o.cover=fr.result;res(o)};fr.onerror=()=>res(o);
@@ -339,7 +342,7 @@ function readTags(f){
 $('#file').onchange=async e=>{
   for(const f of e.target.files){
     const t=await readTags(f);
-    await save({title:t.title||f.name.replace(/\.[^.]+$/,''),artist:t.artist||'Importada',album:t.album,cover:t.cover,blob:f});
+    await save({title:t.title||f.name.replace(/\.[^.]+$/,''),artist:t.artist||'Importada',album:t.album,genre:t.genre,cover:t.cover,blob:f});
   }
   e.target.value='';
 };
@@ -624,6 +627,56 @@ $('#q').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
   .forEach(([n,e,a,b])=>{const d=document.createElement('div');d.className='rc';d.style.width='104px';
     d.innerHTML=`<div class="cv" style="width:104px;height:104px;display:grid;place-items:center;font-size:38px;background:linear-gradient(135deg,${a},${b})">${e}</div><b>${n}</b>`;
     d.onclick=()=>{$('#q').value=n;$('#go').click()};$('#cats').append(d)});
+
+// ---- Géneros y resumen de música ----
+let openGen=null,stats={},acc=0,lt=0,counted=false;
+try{stats=JSON.parse(localStorage.getItem('stats')||'{}')}catch(e){}
+const mk=()=>new Date().toISOString().slice(0,7);
+const st=()=>stats[mk()]||(stats[mk()]={secs:0,plays:{}});
+const saveStats=()=>localStorage.setItem('stats',JSON.stringify(stats));
+function statTick(){
+  const d=au.currentTime-lt;lt=au.currentTime;
+  if(d>0&&d<2){acc+=d;if(acc>=10){st().secs+=acc;acc=0;saveStats();homeSummary()}}
+  const s=queue[qi];
+  if(!counted&&au.currentTime>=30&&s&&s.id!=null){counted=true;const p=st().plays;p[s.id]=(p[s.id]||0)+1;saveStats();homeSummary()}
+}
+function homeSummary(){
+  const x=stats[mk()]||{secs:0,plays:{}},mo=new Date().toLocaleString('es',{month:'long'}).toUpperCase();
+  const top=Object.entries(x.plays).sort((a,b)=>b[1]-a[1])[0],ts=top&&songs.find(s=>s.id==top[0]);
+  $('#rsm').innerHTML='<div style="font-size:12px;letter-spacing:2px;opacity:.85">RESUMEN DE MÚSICA</div><div style="font-size:30px;font-weight:800;margin:2px 0 6px">'+esc(mo)+'</div><div style="font-size:14px">'+Math.round(x.secs/60)+' min escuchados'+(ts?' · Más escuchada: '+esc(ts.title):'')+'</div>';
+}
+$('#rsm').onclick=()=>{
+  const x=stats[mk()]||{secs:0,plays:{}};
+  const ent=Object.entries(x.plays).map(([id,n])=>[songs.find(s=>s.id==id),n]).filter(e=>e[0]).sort((a,b)=>b[1]-a[1]);
+  const art={};ent.forEach(([s,n])=>art[s.artist]=(art[s.artist]||0)+n);
+  const line=(t,hd)=>{const d=document.createElement('div');d.textContent=t;d.style.cssText=hd?'margin-top:16px;font-weight:700;color:var(--ac)':'margin-top:8px';return d};
+  const nodes=[para(Math.round(x.secs/60)+' minutos escuchados · '+ent.reduce((a,e)=>a+e[1],0)+' reproducciones este mes')];
+  if(!ent.length)nodes.push(para('Aún no hay datos. Escucha tus canciones guardadas (al menos 30 segundos) y vuelve aquí.'));
+  else{
+    nodes.push(line('Canciones más escuchadas',1));
+    ent.slice(0,5).forEach(([s,n],i)=>nodes.push(line((i+1)+'. '+s.title+' · '+n+(n===1?' vez':' veces'))));
+    nodes.push(line('Artistas más escuchados',1));
+    Object.entries(art).sort((a,b)=>b[1]-a[1]).slice(0,3).forEach(([a,n],i)=>nodes.push(line((i+1)+'. '+a+' · '+n)));
+  }
+  modal('Resumen de música',nodes);
+};
+function genView(b){
+  const g=new Map();songs.forEach(x=>{const n=x.genre||'Sin género';if(!g.has(n))g.set(n,[]);g.get(n).push(x)});
+  if(openGen!==null&&g.has(openGen)){
+    const l=g.get(openGen),h=document.createElement('div');h.className='row';
+    h.innerHTML=`<button id="gb">←</button><div class="t"><b>${esc(openGen)}</b><small>${l.length} canciones</small></div><button id="gp">▶</button>`;b.append(h);
+    $('#gb').onclick=()=>{openGen=null;sel=null;lib()};$('#gp').onclick=()=>play(l,0);
+    songRows(b,l,[['⋮',songMenu]]);return;
+  }
+  openGen=null;
+  if(!songs.length){b.className='mut';b.textContent='Aún no tienes canciones.';return}
+  [...g.keys()].sort().filter(n=>!fq||n.toLowerCase().includes(fq)).forEach(n=>{
+    const d=document.createElement('div');d.className='row';
+    d.innerHTML=`<div class="cv"></div><div class="t"><b>${esc(n)}</b><small>${g.get(n).length} canciones</small></div>`;
+    cv(d.querySelector('.cv'),(g.get(n).find(x=>x.cover)||{}).cover);d.onclick=()=>{openGen=n;lib()};b.append(d);
+  });
+}
+homeSummary();
 
 // ---- Pestañas ----
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
